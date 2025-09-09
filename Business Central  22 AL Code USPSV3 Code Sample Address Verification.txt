@@ -1,0 +1,238 @@
+Sample call.
+
+        gVerifiedAddress1 := '';
+        gVerifiedAddress2 := '';
+        gVerifiedCity := '';
+        gVerifiedState := '';
+        gVerifiedZip5 := '';
+        gVerifiedZip4 := '';
+        if gNAVAddress1 = '' THEN
+            ValidateUSAddressUSPSV3(gNAVAddress2, gNAVAddress1, gNAVCity, gNAVState, gNAVZip5, gNAVZip4,
+                gVerifiedAddress2, gVerifiedAddress1, gVerifiedCity, gVerifiedState, gVerifiedZip5, gVerifiedZip4) else
+            ValidateUSAddressUSPSV3(gNAVAddress1, gNAVAddress2, gNAVCity, gNAVState, gNAVZip5, gNAVZip4,
+    gVerifiedAddress1, gVerifiedAddress2, gVerifiedCity, gVerifiedState, gVerifiedZip5, gVerifiedZip4);
+
+
+    procedure ValidateUSAddressUSPSV3(Street: Text;
+                                      Address2: Text;
+                                      City: Text;
+                                      State: Text;
+                                      Zip5: Text;
+                                      Zip4: Text;
+                                      var ValidatedStreet: Text;
+                                      var ValidatedStreet2: Text;
+                                      var ValidatedCity: Text;
+                                      var ValidatedState: Text;
+                                      var ValidatedZip5: Text;
+                                      var ValidatedZip4: Text
+                                      ): JsonObject;
+    var
+        MyHttpClient: HttpClient;
+        HttpRequest: HttpRequestMessage;
+        HttpResponse: HttpResponseMessage;
+        MyHttpContent: HttpContent;
+        ContentHeaders: HttpHeaders;
+        RequestHeaders: HttpHeaders;
+        JsonResponse: Text;
+        JsonRequestBody: Text;
+        BearerToken: Text;
+        USPSURL: Text;
+        MyRequestText: text;
+        ValidatedAddress: text;
+        AddressJson: text;
+        StartPos: integer;
+        EndPos: integer;
+        AccessToken: Text;
+
+    begin
+
+        AccessToken := GetAccessToken();
+        // Set the API endpoint
+        /*
+        USPSURL := 'https://apis-tem.usps.com/addresses/v3/address' +
+           '?streetAddress=' + Street.Replace(' ', '%20') +
+           '&secondaryAddress=' + Address2.Replace(' ', '%20') +
+           '&city=' + City.Replace(' ', '%20') +
+           '&state=' + State.Replace(' ', '%20') +
+           '&ZIPCode=' + Zip5.Replace(' ', '%20') +
+           '&ZIPPlus4=' + Zip4.Replace(' ', '%20');
+        */
+
+        USPSURL := 'https://apis.usps.com/addresses/v3/address' +
+           '?streetAddress=' + Street.Replace(' ', '%20');
+        if Address2 <> '' then
+            USPSURL += '&secondaryAddress=' + Address2.Replace(' ', '%20');
+        if City <> '' then
+            USPSURL += '&city=' + City.Replace(' ', '%20');
+        if State <> '' then
+            USPSURL += '&state=' + State.Replace(' ', '%20');
+        if Zip5 <> '' then
+            USPSURL += '&ZIPCode=' + Zip5.Replace(' ', '%20');
+        if Zip4 <> '' then
+            USPSURL += '&ZIPPlus4=' + Zip4.Replace(' ', '%20');
+        //'&ZIPPlus4=3704';
+
+
+        // Set your Bearer token (retrieve securely in production)
+        BearerToken := AccessToken;
+        //error(AccessToken);
+
+        HttpRequest.SetRequestUri(USPSURL);
+        HttpRequest.Method('GET');
+
+        // Assign content to the request
+        HttpRequest.Content := MyHttpContent;
+
+        // Add Authorization header
+        HttpRequest.GetHeaders(RequestHeaders);
+        if RequestHeaders.Contains('Authorization') then
+            RequestHeaders.Remove('Authorization');
+
+        RequestHeaders.Add('Authorization', 'Bearer ' + BearerToken);
+
+        // Send the request
+        if MyHttpClient.Send(HttpRequest, HttpResponse) then begin
+            // Read the response
+            if HttpResponse.IsSuccessStatusCode() then begin
+                HttpResponse.Content().ReadAs(JsonResponse);
+                StartPos := text.StrPos(JsonResponse, 'address": {') + 10;
+                EndPos := text.strpos(JsonResponse, '}');
+                AddressJson := JsonResponse.substring(StartPos, EndPos - StartPos + 1);
+                //FOR DEBUG. message(AddressJson);
+                //error(AddressJson);
+                //error(JsonResponse);
+                ValidatedStreet := GetValueFromJson('streetAddress', AddressJson);
+                ValidatedStreet2 := GetValueFromJson('secondaryAddress', AddressJson);
+                ValidatedCity := GetValueFromJson('city', AddressJson);
+                ValidatedState := GetValueFromJson('state', AddressJson);
+                ValidatedZip5 := GetValueFromJson('ZIPCode', AddressJson);
+                ValidatedZip4 := GetValueFromJson('ZIPPlus4', AddressJson);
+                //Message('USPS Response: %1', JsonResponse);
+
+            end else begin
+                HttpResponse.Content().ReadAs(JsonResponse);
+                gVerifiedAddress2 := '';
+                gVerifiedZip5 := '';
+                /*
+                if strpos(JsonResponse, 'Address Not Found') > 0 then 
+                    Error('Address Not Found')
+                else
+                    Error('Request failed. Status: %1. Response: %2', HttpResponse.HttpStatusCode(), JsonResponse);
+                */
+            end;
+        end else begin
+            gVerifiedAddress2 := '';
+            gVerifiedZip5 := '';
+            //Error('Failed to send HTTP request.');
+        end;
+    end;
+
+
+    procedure GetAccessToken() AccessToken: Text;
+
+    var
+
+        HttpClient: HttpClient;
+        HttpRequestMessage: HttpRequestMessage;
+        HttpResponseMessage: HttpResponseMessage;
+        Content: HttpContent;
+        OAuthURL: Text;
+        ClientID: Text;
+        //ClientSecret: SecretText;
+        IsSuccess: Boolean;
+        ClientSecret: Text;
+        MyHTTPHeaders: HttpHeaders;
+        HeaderValues: List of [Text];
+        MyJSONObject: JsonObject;
+
+
+    begin
+
+        //this is the one that works!!!!!
+
+        // Set USPS OAuth token endpoint
+        OAuthURL := 'https://apis.usps.com/oauth2/v3/token';
+
+        // Set your Client ID and Client Secret
+        ClientId := 'PutYourClientIdInsideTheseApostrophes'; // Replace with your client ID
+        ClientSecret := 'PutYourClientSecretInsideTheseApostrophes'; // Replace with your client secret
+
+        // Construct the request body (e.g., for client credentials flow)
+        Content.WriteFrom('grant_type=client_credentials&client_id=' + ClientID + '&client_secret=' + ClientSecret);
+
+
+        MyHTTPHeaders.Clear();
+
+        HttpRequestMessage.SetRequestUri(OAuthURL);
+        HttpRequestMessage.Method := 'POST';
+        HttpRequestMessage.Content := Content;
+
+        HttpRequestMessage.Content.GetHeaders(MyHTTPHeaders); // Get content headers from HttpContent
+        MyHTTPHeaders.Remove('Content-Type'); // Remove default Content-Type if necessary
+        //ContentHeaders.Add('Content-Type', 'application/json'); // Set the correct Content-Type
+        MyHTTPHeaders.Add('Content-Type', 'application/x-www-form-urlencoded'); // Set the correct Content-Type
+
+        if MyHTTPHeaders.GetValues('Content-Type', HeaderValues) then
+            ; //don't care just keep going.
+
+        // Send the request
+        IsSuccess := HttpClient.Send(HttpRequestMessage, HttpResponseMessage);
+
+        if IsSuccess then begin
+            // Check for successful response
+            if HttpResponseMessage.IsSuccessStatusCode then begin
+                // Read the response body and extract the access token
+                HttpResponseMessage.Content.ReadAs(AccessToken);
+                AccessToken := GetAccessTokenFromJson(AccessToken);
+                // Parse the AccessToken (likely a JSON object containing the token)
+                // ... (code to parse JSON and extract the access_token value)
+                //Message('OAuth Token received: ' + AccessToken);
+            end else begin
+                // Handle error response
+                Error('OAuth Token request failed. Status code: %1', HttpResponseMessage.HttpStatusCode);
+            end;
+        end else begin
+            // Handle communication error
+            Error('Error sending HTTP request.');
+        end;
+
+    end;
+
+
+    procedure GetAccessTokenFromJson(JsonResponse: Text): Text
+    var
+        JsonObj: JsonObject;
+        TokenValue: JsonToken;
+        AccessToken: Text;
+    begin
+        // Read the JSON string into a JsonObject
+        if not JsonObj.ReadFrom(JsonResponse) then
+            Error('Invalid JSON response.');
+
+        // Try to get the 'access_token' property
+        if JsonObj.Get('access_token', TokenValue) then begin
+            AccessToken := TokenValue.AsValue().AsText();
+            exit(AccessToken);
+        end else
+            Error('access_token not found in JSON.');
+    end;
+
+
+    procedure GetValueFromJson(JsonKey: text; JsonString: Text): Text
+    var
+        JsonObj: JsonObject;
+        TokenValue: JsonToken;
+        JSonValueString: Text;
+    begin
+        // Read the JSON string into a JsonObject
+        if not JsonObj.ReadFrom(JsonString) then
+            Error('Invalid JSON response.');
+
+
+        if JsonObj.Get(JsonKey, TokenValue) then begin
+            JSonValueString := TokenValue.AsValue().AsText();
+            exit(JSonValueString);
+        end else
+            exit('Error: Unknown error.');
+    end;
+
